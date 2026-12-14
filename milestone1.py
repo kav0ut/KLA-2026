@@ -1,72 +1,80 @@
 import json
 from collections import deque
 import math
+
 with open("Milestone1_input.json") as f:
     dies = json.loads(f.read())
 
 def point_in_care_area(x, y, corners):
     xs = [c[0] for c in corners]
     ys = [c[1] for c in corners]
-
     x_min, x_max = min(xs), max(xs)
     y_min, y_max = min(ys), max(ys)
+    return (x_min < x < x_max) and (y_min < y < y_max)
 
-    return (x_min <= x <= x_max) and (y_min <= y <= y_max)
-
-
-def point_in_hexagon(x,y,cx, cy,a):
+def point_in_hexagon(x, y, cx, cy, side):
     dx = abs(x - cx)
     dy = abs(y - cy)
-
-    b = a * (math.sqrt(3) / 2.0)
-
-    if dx > a or dy > b:
+    b = side * (math.sqrt(3) / 2.0)
+    if dx >= side or dy >= b:
         return False
-    return (b * dx + 0.5 * a * dy) <= (a * b)
+    return (b * dx + 0.5 * side * dy) < (side * b)
 
-def hex_in_care_area(xy,corners,visited,a):
-
-    cx,cy = xy
-    for x,y in corners:
-        if point_in_hexagon(x,y,cx,cy,a):
-            visited[corners.index((x,y))] = True
-            return True
-
-    hex_corners = [(cx + a*math.cos(angle*math.pi/180), cy + a*math.sin(angle*math.pi/180)) for angle in (0,60,120,180,240,300)]
-
-    for x,y in hex_corners:
-        if point_in_care_area(x,y,corners):
-            return True    
-    
-    return False
+def hex_in_care_area(xy, corners, visited, side):
+    a = False
+    cx, cy = xy
+    for (x, y) in corners:
+        if point_in_hexagon(x, y, cx, cy, side):
+            a = True
+    hex_corners = [
+        (cx + side * math.cos(angle * math.pi / 180), cy + side * math.sin(angle * math.pi / 180))
+        for angle in (0, 60, 120, 180, 240, 300)
+    ]
+    if any(point_in_care_area(x, y, corners) for x, y in hex_corners):
+        return True
+    if point_in_care_area(cx, cy, corners):
+        return True
+    return a
 
 def process(die):
     a = die['side']
-    for x,y,w,h in die['care_areas']:
-        result = []
-        corners = [(x,y),(x+w,y),(x,y+h),(x+w,y+h)]
-        visited = [False]*4
+    b = math.sqrt(3) * a
+    result = []
+    seen = set()
+    for x, y, w, h in die['care_areas']:
+        corners = [(x, y), (x + w, y), (x, y + h), (x + w, y + h)]
+        visited = [False] * 4
+        cx, cy = (x + a / 2, y + ((3 ** 0.5) * a / 2))
         hex_cen = deque()
-        hex_cen.append((x+a/2,y+((3**0.5)*a/2)))
+        start_key = (round(cx, 6), round(cy, 6))
+        if start_key not in seen:
+            seen.add(start_key)
+            hex_cen.append((cx, cy))
         visited[0] = True
-        while not all(visited):
-    
+        while hex_cen:
             cen = hex_cen.popleft()
             result.append(cen)
-            possible_hex = [(round(x+a*math.cos(angle*math.pi/180),4),round(y+a*math.sin(angle*math.pi/180),4)) for angle in [90,30,330]]                
-
+            cx, cy = cen
+            possible_hex = [
+                (cx, cy + b),
+                (cx + 1.5 * a, cy + b / 2),
+                (cx + 1.5 * a, cy - b / 2),
+            ]
             for xy in possible_hex:
-                if xy not in hex_cen and hex_in_care_area(xy,corners,visited,a):
-                    print(hex_cen)
-                    hex_cen.append(xy)
-
-        while hex_cen:
-            result.append(hex_cen.popleft())                
+                key = (round(xy[0], 6), round(xy[1], 6))
+                if key not in seen:
+                    seen.add(key)
+                    if hex_in_care_area(xy, corners, visited, a):
+                        hex_cen.append(xy)
     return result
 
-x = process(dies[0])
-print(x)
-'''
+results = []
 for i in dies:
-    process(i)
-'''
+    x = process(i)
+    results.append(x)
+
+with open("output.json", 'w') as f:
+    x = json.dumps(results)
+    f.write(x)
+
+print(len(results[0]))
